@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 - 2026-12-15
+
+### Changed
+- Update brotli-lib to 0.1.2
+- Smaller package: entry points share code through `dist/chunks/` instead of each bundling its own copy, and declaration maps are no longer published (#2)
+
 ## 0.1.0 - 2026-11-18
 
 ### Changed
