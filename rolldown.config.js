@@ -1,72 +1,40 @@
 import { defineConfig } from 'rolldown'
 
+const input = {
+  index: 'src/index.ts',
+  decode: 'src/decode.ts',
+  encode: 'src/encode.ts',
+  'woff-decode': 'src/woff-decode.ts',
+  'woff-encode': 'src/woff-encode.ts',
+  'woff2-decode': 'src/woff2-decode.ts',
+  'woff2-encode': 'src/woff2-encode.ts',
+}
+
 export default defineConfig([
-  // Main entry (all exports)
+  // Build entry points together so each format shares its implementation chunks.
   {
-    input: 'src/index.ts',
+    input,
     output: [
-      { file: 'dist/index.js', format: 'esm' },
-      { file: 'dist/index.cjs', format: 'cjs' },
+      {
+        dir: 'dist',
+        format: 'esm',
+        entryFileNames: '[name].js',
+        chunkFileNames: 'chunks/[name]-[hash].js',
+      },
+      {
+        dir: 'dist',
+        format: 'cjs',
+        entryFileNames: '[name].cjs',
+        chunkFileNames: 'chunks/[name]-[hash].cjs',
+      },
     ],
     external: ['brotli-lib', 'brotli-lib/decode', 'brotli-lib/encode'],
   },
-  // All decode (woff1 + woff2)
-  {
-    input: 'src/decode.ts',
-    output: [
-      { file: 'dist/decode.js', format: 'esm' },
-      { file: 'dist/decode.cjs', format: 'cjs' },
-    ],
-    external: ['brotli-lib', 'brotli-lib/decode'],
-  },
-  // All encode (woff1 + woff2)
-  {
-    input: 'src/encode.ts',
-    output: [
-      { file: 'dist/encode.js', format: 'esm' },
-      { file: 'dist/encode.cjs', format: 'cjs' },
-    ],
-    external: ['brotli-lib', 'brotli-lib/encode'],
-  },
-  // WOFF decode only
-  {
-    input: 'src/woff-decode.ts',
-    output: [
-      { file: 'dist/woff-decode.js', format: 'esm' },
-      { file: 'dist/woff-decode.cjs', format: 'cjs' },
-    ],
-  },
-  // WOFF encode only
-  {
-    input: 'src/woff-encode.ts',
-    output: [
-      { file: 'dist/woff-encode.js', format: 'esm' },
-      { file: 'dist/woff-encode.cjs', format: 'cjs' },
-    ],
-  },
-  // WOFF2 decode only
-  {
-    input: 'src/woff2-decode.ts',
-    output: [
-      { file: 'dist/woff2-decode.js', format: 'esm' },
-      { file: 'dist/woff2-decode.cjs', format: 'cjs' },
-    ],
-    external: ['brotli-lib', 'brotli-lib/decode'],
-  },
-  // WOFF2 decode UMD (for script tag usage, bundles brotli-lib)
+  // Standalone WOFF2 decoder for script tags, including brotli-lib.
   {
     input: 'src/woff2-decode.ts',
     output: [
       { file: 'dist/woff2-decode.umd.js', format: 'iife', name: 'woffLib' },
     ],
-  },
-  // WOFF2 encode only
-  {
-    input: 'src/woff2-encode.ts',
-    output: [
-      { file: 'dist/woff2-encode.js', format: 'esm' },
-      { file: 'dist/woff2-encode.cjs', format: 'cjs' },
-    ],
-    external: ['brotli-lib', 'brotli-lib/encode'],
   },
 ])
