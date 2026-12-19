@@ -93,6 +93,6 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
-    "brotli-lib": "^0.1.2"
+    "brotli-lib": "^0.2.0"
   }
 }
