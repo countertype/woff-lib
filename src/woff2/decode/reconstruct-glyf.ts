@@ -103,6 +103,111 @@ function grow(out: Uint8Array, needed: number): Uint8Array {
   return next
 }
 
+// decodePoints results: flagsLen, xLen, yLen, xMin, yMin, xMax, yMax
+const POINTS = new Int32Array(7)
+
+// Decodes one simple glyph's triplets, returns the new glyph stream position.
+// A separate function so it is optimized early in the first decode
+function decodePoints(
+  data: Uint8Array,
+  flagPos: number,
+  flagStop: number,
+  glyphPos: number,
+  overlap: number,
+  flagsScratch: Uint8Array,
+  xScratch: Uint8Array,
+  yScratch: Uint8Array
+): number {
+  let flagsLen = 0
+  let xLen = 0
+  let yLen = 0
+  let x = 0
+  let y = 0
+  let xMin = 0
+  let yMin = 0
+  let xMax = 0
+  let yMax = 0
+  if (flagPos < flagStop) {
+    xMin = yMin = 0x7fffffff
+    xMax = yMax = -0x80000000
+  }
+  let lastFlag = -1
+  let repeatCount = 0
+
+  // Table-driven and branch-free, since the triplet format varies point to point
+  while (flagPos < flagStop) {
+    const flag = data[flagPos++]
+    const f = flag & 0x7f
+    const meta = TRIPLET_META[f]
+    const v =
+      (data[glyphPos] << 24) |
+      (data[glyphPos + 1] << 16) |
+      (data[glyphPos + 2] << 8) |
+      data[glyphPos + 3]
+    glyphPos += meta & 7
+
+    const absX = TRIPLET_X_BASE[f] + ((v >>> ((meta >> 3) & 31)) & TRIPLET_X_MASK[f])
+    const absY = TRIPLET_Y_BASE[f] + ((v >>> ((meta >> 8) & 31)) & TRIPLET_Y_MASK[f])
+    const xSign = (meta << 7) >> 31
+    const ySign = (meta << 6) >> 31
+    const dx = (absX ^ xSign) - xSign
+    const dy = (absY ^ ySign) - ySign
+
+    x += dx
+    y += dy
+    if (x < xMin) xMin = x
+    if (x > xMax) xMax = x
+    if (y < yMin) yMin = y
+    if (y > yMax) yMax = y
+
+    // TrueType packing: 0 bytes if zero, 1 if |d| <= 255, else 2
+    const xNonZero = -absX >>> 31
+    const xLong = (255 - absX) >>> 31
+    const xLongMask = -xLong
+    xScratch[xLen] = (absX & ~xLongMask) | ((dx >> 8) & xLongMask)
+    xScratch[xLen + 1] = dx
+    xLen += xNonZero + xLong
+    const xShort = xNonZero ^ xLong
+    const xSame = (xNonZero ^ 1) | (xShort & (-dx >>> 31))
+
+    const yNonZero = -absY >>> 31
+    const yLong = (255 - absY) >>> 31
+    const yLongMask = -yLong
+    yScratch[yLen] = (absY & ~yLongMask) | ((dy >> 8) & yLongMask)
+    yScratch[yLen + 1] = dy
+    yLen += yNonZero + yLong
+    const yShort = yNonZero ^ yLong
+    const ySame = (yNonZero ^ 1) | (yShort & (-dy >>> 31))
+
+    // ON_CURVE | X_SHORT | Y_SHORT | X_SAME | Y_SAME
+    const outFlag =
+      ((flag >> 7) ^ 1) | (xShort << 1) | (yShort << 2) | (xSame << 4) | (ySame << 5) | overlap
+    overlap = 0
+
+    if (outFlag === lastFlag && repeatCount < 255) {
+      flagsScratch[flagsLen - 1] |= FLAG_REPEAT
+      repeatCount++
+    } else {
+      if (repeatCount > 0) {
+        flagsScratch[flagsLen++] = repeatCount
+        repeatCount = 0
+      }
+      flagsScratch[flagsLen++] = outFlag
+      lastFlag = outFlag
+    }
+  }
+  if (repeatCount > 0) flagsScratch[flagsLen++] = repeatCount
+
+  POINTS[0] = flagsLen
+  POINTS[1] = xLen
+  POINTS[2] = yLen
+  POINTS[3] = xMin
+  POINTS[4] = yMin
+  POINTS[5] = xMax
+  POINTS[6] = yMax
+  return glyphPos
+}
+
 export interface ReconstructedGlyf {
   // Differs from the buffer passed in when it had to grow
   out: Uint8Array
@@ -275,92 +380,32 @@ export function reconstructGlyf(
       yScratch = new Uint8Array(scratchSize * 2)
     }
 
-    let flagsLen = 0
-    let xLen = 0
-    let yLen = 0
-    let x = 0
-    let y = 0
-    let xMin = 0
-    let yMin = 0
-    let xMax = 0
-    let yMax = 0
-    if (totalPoints > 0) {
-      xMin = yMin = 0x7fffffff
-      xMax = yMax = -0x80000000
-    }
-    let lastFlag = -1
-    let repeatCount = 0
     // Overlap bit belongs on the first point only
-    let overlap =
+    const overlap =
       hasOverlapBitmap && (data[overlapStart + (glyphId >> 3)] & bit) !== 0
         ? FLAG_OVERLAP_SIMPLE
         : 0
 
-    // Table-driven and branch-free, since the triplet format varies point to
-    // point. Reads past glyphEnd are caught after the loop
+    // Reads past glyphEnd are caught below
     const flagStop = flagPos + totalPoints
-    while (flagPos < flagStop) {
-      const flag = data[flagPos++]
-      const f = flag & 0x7f
-      const meta = TRIPLET_META[f]
-      const v =
-        (data[glyphPos] << 24) |
-        (data[glyphPos + 1] << 16) |
-        (data[glyphPos + 2] << 8) |
-        data[glyphPos + 3]
-      glyphPos += meta & 7
-
-      const absX = TRIPLET_X_BASE[f] + ((v >>> ((meta >> 3) & 31)) & TRIPLET_X_MASK[f])
-      const absY = TRIPLET_Y_BASE[f] + ((v >>> ((meta >> 8) & 31)) & TRIPLET_Y_MASK[f])
-      const xSign = (meta << 7) >> 31
-      const ySign = (meta << 6) >> 31
-      const dx = (absX ^ xSign) - xSign
-      const dy = (absY ^ ySign) - ySign
-
-      x += dx
-      y += dy
-      if (x < xMin) xMin = x
-      if (x > xMax) xMax = x
-      if (y < yMin) yMin = y
-      if (y > yMax) yMax = y
-
-      // TrueType packing: 0 bytes if zero, 1 if |d| <= 255, else 2
-      const xNonZero = -absX >>> 31
-      const xLong = (255 - absX) >>> 31
-      const xLongMask = -xLong
-      xScratch[xLen] = (absX & ~xLongMask) | ((dx >> 8) & xLongMask)
-      xScratch[xLen + 1] = dx
-      xLen += xNonZero + xLong
-      const xShort = xNonZero ^ xLong
-      const xSame = (xNonZero ^ 1) | (xShort & (-dx >>> 31))
-
-      const yNonZero = -absY >>> 31
-      const yLong = (255 - absY) >>> 31
-      const yLongMask = -yLong
-      yScratch[yLen] = (absY & ~yLongMask) | ((dy >> 8) & yLongMask)
-      yScratch[yLen + 1] = dy
-      yLen += yNonZero + yLong
-      const yShort = yNonZero ^ yLong
-      const ySame = (yNonZero ^ 1) | (yShort & (-dy >>> 31))
-
-      // ON_CURVE | X_SHORT | Y_SHORT | X_SAME | Y_SAME
-      const outFlag =
-        ((flag >> 7) ^ 1) | (xShort << 1) | (yShort << 2) | (xSame << 4) | (ySame << 5) | overlap
-      overlap = 0
-
-      if (outFlag === lastFlag && repeatCount < 255) {
-        flagsScratch[flagsLen - 1] |= FLAG_REPEAT
-        repeatCount++
-      } else {
-        if (repeatCount > 0) {
-          flagsScratch[flagsLen++] = repeatCount
-          repeatCount = 0
-        }
-        flagsScratch[flagsLen++] = outFlag
-        lastFlag = outFlag
-      }
-    }
-    if (repeatCount > 0) flagsScratch[flagsLen++] = repeatCount
+    glyphPos = decodePoints(
+      data,
+      flagPos,
+      flagStop,
+      glyphPos,
+      overlap,
+      flagsScratch,
+      xScratch,
+      yScratch
+    )
+    flagPos = flagStop
+    const flagsLen = POINTS[0]
+    const xLen = POINTS[1]
+    const yLen = POINTS[2]
+    let xMin = POINTS[3]
+    const yMin = POINTS[4]
+    const xMax = POINTS[5]
+    const yMax = POINTS[6]
 
     // Instruction length follows the triplets in the glyph stream
     let instructionSize = data[glyphPos++]

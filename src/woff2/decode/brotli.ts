@@ -4,15 +4,11 @@
 import { brotliDecode } from 'brotli-lib/decode'
 import { loadNodeZlib } from '../../shared/node-zlib'
 
-type DecompressFn = (buf: Uint8Array) => Uint8Array
-type AsyncDecompressFn = (buf: Uint8Array) => Promise<Uint8Array>
+type DecompressFn = (buf: Uint8Array) => Uint8Array | Promise<Uint8Array>
+
+const isNode = typeof process !== 'undefined' && !!process.versions?.node
 
 // Native zlib Brotli (Node 11.7+)
-let nativeBrotli: DecompressFn | null = null
-
-// Browser DecompressionStream with Brotli support (Firefox 113+, Safari 16.4+)
-let browserBrotli: AsyncDecompressFn | null = null
-
 function tryLoadNative(): DecompressFn | null {
   const zlib = loadNodeZlib()
   if (zlib && typeof zlib.brotliDecompressSync === 'function') {
@@ -24,15 +20,15 @@ function tryLoadNative(): DecompressFn | null {
   return null
 }
 
-function tryLoadBrowserBrotli(): AsyncDecompressFn | null {
+// Browser DecompressionStream with Brotli support (Firefox 147+, Safari 18.4+)
+function tryLoadBrowserBrotli(): DecompressFn | null {
   try {
     if (typeof DecompressionStream !== 'undefined') {
       // Throws if 'brotli' format not supported (Chrome currently lacks it)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       new DecompressionStream('brotli' as any)
       return async (buf: Uint8Array): Promise<Uint8Array> => {
-        const arrayBuf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-        const blob = new Blob([arrayBuf])
+        const blob = new Blob([buf as Uint8Array<ArrayBuffer>])
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const decompressed = blob.stream().pipeThrough(new DecompressionStream('brotli' as any))
         return new Uint8Array(await new Response(decompressed).arrayBuffer())
@@ -44,16 +40,13 @@ function tryLoadBrowserBrotli(): AsyncDecompressFn | null {
   return null
 }
 
-nativeBrotli = tryLoadNative()
-browserBrotli = tryLoadBrowserBrotli()
+// Resolved on first use. Node never touches DecompressionStream, which would
+// load its web streams implementation
+let impl: DecompressFn | null = null
 
-// Async decompress: tries native Node, then browser DecompressionStream, then pure JS
 export async function decompress(data: Uint8Array): Promise<Uint8Array> {
-  if (nativeBrotli) {
-    return nativeBrotli(data)
+  if (!impl) {
+    impl = (isNode ? tryLoadNative() : tryLoadBrowserBrotli()) ?? brotliDecode
   }
-  if (browserBrotli) {
-    return browserBrotli(data)
-  }
-  return brotliDecode(data)
+  return impl(data)
 }

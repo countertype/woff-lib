@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 - 2026-12-18
+
+### Changed
+- Update brotli-lib to 0.2.0
+- Faster cold start in Node: importing no longer probes web streams, zlib is resolved on first use
+- Faster first WOFF2 decode: the glyf point loop is optimized on its own
+- README sizes and benchmarks refreshed
+
+### Added
+- Tests for the pure JS Brotli fallback
+
 ## 0.1.1 - 2026-12-15
 
 ### Changed

@@ -1,6 +1,6 @@
 {
   "name": "woff-lib",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "TypeScript WOFF and WOFF2 encoder and decoder",
   "type": "module",
   "sideEffects": false,
@@ -63,6 +63,7 @@
     "bench:woff": "vitest bench --reporter=verbose bench/woff.bench.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:browser": "node test/browser/build.mjs",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [
@@ -93,6 +94,6 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
-    "brotli-lib": "^0.1.2"
+    "brotli-lib": "^0.2.0"
   }
 }
