@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/woff-lib.svg)](https://www.npmjs.com/package/woff-lib)
 
-TypeScript WOFF and WOFF2 encoder and decoder. Relies on [brotli-lib](https://github.com/countertype/brotli-lib)
+The fastest TypeScript WOFF and WOFF2 encoder and decoder. Relies on [brotli-lib](https://github.com/countertype/brotli-lib)
 
 ## Install
 
@@ -80,22 +80,22 @@ Encodes TTF/OTF to WOFF. Async to use native zlib (Node) or CompressionStream (b
 | `woff-lib/woff/decode` | ~4 KB |
 | `woff-lib/woff/encode` | ~4 KB |
 | `woff-lib/woff2/decode` | ~33 KB |
-| `woff-lib/woff2/encode` | ~24 KB |
-| `woff-lib/decode` | ~37 KB |
-| `woff-lib/encode` | ~24 KB |
-| `woff-lib` | ~60 KB |
+| `woff-lib/woff2/encode` | ~25 KB |
+| `woff-lib/decode` | ~36 KB |
+| `woff-lib/encode` | ~30 KB |
+| `woff-lib` | ~62 KB |
 
-WOFF2 decoder includes brotli-lib fallback, which is ~80 KB
+Sizes exclude brotli-lib. The WOFF2 decoder includes the brotli-lib fallback, which is ~132 KB minified, ~67 KB gzipped
 
 ## Performance
 
 | Operation | TTF (305 KB) | CFF/OTF (253 KB) | Variable TTF (788 KB) |
 |-----------|--------------|-------------------|----------------------|
-| woff2Encode (q11) | 781 ms | 860 ms | 1,918 ms |
-| woff2Encode (q4) | 7.4 ms | 5.4 ms | 18.3 ms |
-| woff2Decode | 2.4 ms | 1.6 ms | 5.1 ms |
-| woff2Decode (pure JS) | 3.3 ms | 2.6 ms | 7.5 ms |
-| woffEncode | 11.3 ms | 8.4 ms | 23.7 ms |
+| woff2Encode (q11) | 1,209 ms | 1,383 ms | 3,218 ms |
+| woff2Encode (q4) | 12.4 ms | 11.3 ms | 33.4 ms |
+| woff2Decode | 2.0 ms | 1.5 ms | 4.7 ms |
+| woff2Decode (pure JS) | 2.3 ms | 1.9 ms | 5.4 ms |
+| woffEncode | 11.6 ms | 8.4 ms | 24.5 ms |
 | woffDecode | 0.8 ms | 0.7 ms | 2.2 ms |
 
 Tested on Apple M2 Max, Node.js 22. woff2Decode uses native Brotli via `node:zlib` when available, falling back to pure JS ([brotli-lib](https://github.com/countertype/brotli-lib)) in browsers without native Brotli decompression (e.g. Chrome). WOFF uses native zlib
