@@ -7,8 +7,8 @@ const WOFF_SIGNATURE = 0x774f4646 // 'wOFF'
 
 type DecompressFn = (data: Uint8Array) => Promise<Uint8Array>
 
-let zlibDecompress: DecompressFn | null = null
-let browserDecompress: DecompressFn | null = null
+// Resolved on first use, so importing this module does no work
+let impl: DecompressFn | null | undefined
 
 function tryLoadZlib(): DecompressFn | null {
   const zlib = loadNodeZlib()
@@ -41,17 +41,15 @@ function tryLoadBrowserDeflate(): DecompressFn | null {
   return null
 }
 
-zlibDecompress = tryLoadZlib()
-browserDecompress = tryLoadBrowserDeflate()
-
 async function decompress(data: Uint8Array): Promise<Uint8Array> {
-  if (zlibDecompress) {
-    return zlibDecompress(data)
+  if (impl === undefined) {
+    // zlib first: touching DecompressionStream makes Node load web streams
+    impl = tryLoadZlib() ?? tryLoadBrowserDeflate()
   }
-  if (browserDecompress) {
-    return browserDecompress(data)
+  if (!impl) {
+    throw new Error('WOFF decode requires Node.js zlib or browser DecompressionStream API')
   }
-  throw new Error('WOFF decode requires Node.js zlib or browser DecompressionStream API')
+  return impl(data)
 }
 
 /**

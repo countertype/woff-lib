@@ -16,8 +16,8 @@ const WOFF_ENTRY_SIZE = 20
 
 type CompressFn = (data: Uint8Array, level: number) => Promise<Uint8Array>
 
-let zlibCompress: CompressFn | null = null
-let browserCompress: CompressFn | null = null
+// Resolved on first use, so importing this module does no work
+let impl: CompressFn | null | undefined
 
 function tryLoadZlib(): CompressFn | null {
   const zlib = loadNodeZlib()
@@ -51,17 +51,15 @@ function tryLoadBrowserDeflate(): CompressFn | null {
   return null
 }
 
-zlibCompress = tryLoadZlib()
-browserCompress = tryLoadBrowserDeflate()
-
 async function compress(data: Uint8Array, level: number): Promise<Uint8Array> {
-  if (zlibCompress) {
-    return zlibCompress(data, level)
+  if (impl === undefined) {
+    // zlib first: touching CompressionStream makes Node load web streams
+    impl = tryLoadZlib() ?? tryLoadBrowserDeflate()
   }
-  if (browserCompress) {
-    return browserCompress(data, level)
+  if (!impl) {
+    throw new Error('WOFF encode requires Node.js zlib or browser CompressionStream API')
   }
-  throw new Error('WOFF encode requires Node.js zlib or browser CompressionStream API')
+  return impl(data, level)
 }
 
 function pad4(n: number): number {
