@@ -104,6 +104,7 @@ Tested on Apple M2 Max, Node.js 22. woff2Decode uses native Brotli via `node:zli
 
 - **Node.js** 16+ (uses native zlib)
 - **Browsers**: Chrome 80+, Firefox 113+, Safari 16.4+ (DecompressionStream)
+- **Native Brotli for woff2Decode**: Firefox 147+, Safari 18.4+. Chrome and older browsers use the pure JS fallback
 
 ## License
 

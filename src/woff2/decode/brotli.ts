@@ -20,7 +20,7 @@ function tryLoadNative(): DecompressFn | null {
   return null
 }
 
-// Browser DecompressionStream with Brotli support (Firefox 113+, Safari 16.4+)
+// Browser DecompressionStream with Brotli support (Firefox 147+, Safari 18.4+)
 function tryLoadBrowserBrotli(): DecompressFn | null {
   try {
     if (typeof DecompressionStream !== 'undefined') {
